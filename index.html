@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MSCI World ETF Rechner</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="calculator-panel" aria-labelledby="calculator-title">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">MSCI World Simulation</p>
+            <h1 id="calculator-title">MSCI World ETF Rechner</h1>
+          </div>
+          <div class="status-pill" id="net-rate-pill">MSCI World 7,30% p.a.</div>
+        </div>
+
+        <div class="benchmark-strip">
+          <div>
+            <span>Berechnungsgrundlage</span>
+            <strong id="benchmark-name">iShares Core MSCI World UCITS ETF (EUNL.DE, thesaurierend)</strong>
+          </div>
+          <button type="button" class="data-button" id="fetch-live">20J-Rendite abrufen</button>
+        </div>
+        <p class="data-status" id="data-status">
+          Standardwert: MSCI-World-nahe Beispielannahme. Live-Daten werden nur genutzt, wenn der Browser die Datenquelle abrufen darf.
+        </p>
+
+        <form id="calculator-form" class="form-grid">
+          <label class="field">
+            <span class="label-row">Startkapital <span class="hint" data-tip="Betrag, der direkt zu Beginn investiert wird.">?</span></span>
+            <span class="input-shell">
+              <input id="initial" name="initial" type="number" min="0" step="100" value="43000" inputmode="decimal">
+              <span class="unit">EUR</span>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="label-row">Monatliche Sparrate <span class="hint" data-tip="Regelmaessiger Betrag, der am Monatsende investiert wird.">?</span></span>
+            <span class="input-shell">
+              <input id="monthly" name="monthly" type="number" min="0" step="25" value="200" inputmode="decimal">
+              <span class="unit">EUR</span>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="label-row">Anlagezeitraum <span class="hint" data-tip="Gesamtdauer der Simulation in Jahren.">?</span></span>
+            <span class="input-shell">
+              <input id="years" name="years" type="number" min="1" max="60" step="1" value="35" inputmode="numeric">
+              <span class="unit">Jahre</span>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="label-row">MSCI World Rendite p.a. <span class="hint" data-tip="Historische oder manuelle Jahresrendite des MSCI-World-ETF vor ETF-Kosten.">?</span></span>
+            <span class="input-shell">
+              <input id="returnRate" name="returnRate" type="number" min="-25" max="40" step="0.1" value="7.5" inputmode="decimal">
+              <span class="unit">%</span>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="label-row">ETF-Kosten / TER p.a. <span class="hint" data-tip="Laufende Kosten der gewaehlten MSCI-World-ETF-Variante.">?</span></span>
+            <span class="input-shell">
+              <input id="ter" name="ter" type="number" min="0" max="3" step="0.01" value="0.2" inputmode="decimal">
+              <span class="unit">%</span>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="label-row">Sparraten-Dynamik <span class="hint" data-tip="Jaehrliche automatische Erhoehung der monatlichen Sparrate.">?</span></span>
+            <span class="input-shell">
+              <input id="dynamicRate" name="dynamicRate" type="number" min="0" max="20" step="0.25" value="0" inputmode="decimal">
+              <span class="unit">%</span>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="label-row">ETF-Variante</span>
+            <span class="select-shell">
+              <select id="fundType" name="fundType">
+                <option value="accumulating" selected>Thesaurierend - EUNL.DE / IWDA</option>
+                <option value="distributing">Ausschuettend - IWRD</option>
+              </select>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="label-row">Ausschuettungsrendite p.a. <span class="hint" data-tip="Wird bei der ausschuettenden Variante aus der Gesamtrendite herausgerechnet und als Cash-Ausschuettung gesammelt.">?</span></span>
+            <span class="input-shell">
+              <input id="dividendYield" name="dividendYield" type="number" min="0" max="10" step="0.05" value="1.56" inputmode="decimal">
+              <span class="unit">%</span>
+            </span>
+          </label>
+
+          <div class="quick-actions field-wide" aria-label="Schnellauswahl">
+            <button type="button" class="chip" data-preset="conservative">Konservativ</button>
+            <button type="button" class="chip active" data-preset="balanced">MSCI World Basis</button>
+            <button type="button" class="chip" data-preset="growth">Optimistisch</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="result-panel" aria-labelledby="result-title">
+        <div class="panel-header compact">
+          <div>
+            <p class="eyebrow">Berechnung</p>
+            <h2 id="result-title">MSCI World Prognose</h2>
+          </div>
+          <button class="icon-button" id="copy-link" type="button" aria-label="Permalink kopieren" title="Permalink kopieren">
+            <span aria-hidden="true">Copy</span>
+          </button>
+        </div>
+
+        <div class="summary-grid">
+          <article class="metric primary">
+            <span>Endkapital</span>
+            <strong id="final-value">0 EUR</strong>
+          </article>
+          <article class="metric">
+            <span>Gesamte Einzahlungen</span>
+            <strong id="deposits-value">0 EUR</strong>
+          </article>
+          <article class="metric">
+            <span>Kapitalertraege</span>
+            <strong id="gains-value">0 EUR</strong>
+          </article>
+          <article class="metric">
+            <span>Letzte Sparrate</span>
+            <strong id="last-rate-value">0 EUR</strong>
+          </article>
+          <article class="metric">
+            <span>Ausschuettungen</span>
+            <strong id="dividends-value">0 EUR</strong>
+          </article>
+          <article class="metric">
+            <span>Renditequelle</span>
+            <strong id="source-value">Standard</strong>
+          </article>
+        </div>
+
+        <p class="result-copy" id="result-copy"></p>
+
+        <div class="chart-toolbar">
+          <div class="segmented" aria-label="Diagrammkurven">
+            <button type="button" class="toggle active" data-series="portfolio">Depot</button>
+            <button type="button" class="toggle active" data-series="deposits">Einzahlungen</button>
+            <button type="button" class="toggle active" data-series="gains">Ertraege</button>
+            <button type="button" class="toggle active" data-series="dividends">Ausschuettungen</button>
+          </div>
+          <label class="range-control">
+            <span>Zeitraum</span>
+            <input id="range" type="range" min="1" max="35" value="35">
+            <output id="range-output">35 Jahre</output>
+          </label>
+        </div>
+
+        <div class="chart-card">
+          <canvas id="growth-chart" width="1200" height="520" aria-label="MSCI World Wertentwicklung als Liniendiagramm"></canvas>
+          <div class="chart-tooltip" id="chart-tooltip" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Jahr</th>
+                <th>Depotwert</th>
+                <th>Einzahlungen</th>
+                <th>Ausschuettungen</th>
+                <th>Ertraege</th>
+              </tr>
+            </thead>
+            <tbody id="year-table"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>
