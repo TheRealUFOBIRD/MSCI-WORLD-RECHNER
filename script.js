@@ -1,6 +1,7 @@
 (function () {
   var form = document.getElementById("calculator-form");
   var inputs = {
+    etfPreset: document.getElementById("etfPreset"),
     initial: document.getElementById("initial"),
     monthly: document.getElementById("monthly"),
     years: document.getElementById("years"),
@@ -8,7 +9,15 @@
     ter: document.getElementById("ter"),
     dynamicRate: document.getElementById("dynamicRate"),
     dividendYield: document.getElementById("dividendYield"),
-    fundType: document.getElementById("fundType")
+    fundType: document.getElementById("fundType"),
+    taxMode: document.getElementById("taxMode"),
+    taxBasisRate: document.getElementById("taxBasisRate"),
+    partialExemption: document.getElementById("partialExemption"),
+    taxAllowance: document.getElementById("taxAllowance"),
+    capitalGainsTax: document.getElementById("capitalGainsTax"),
+    solidarityTax: document.getElementById("solidarityTax"),
+    churchTax: document.getElementById("churchTax"),
+    taxFinalSale: document.getElementById("taxFinalSale")
   };
 
   var output = {
@@ -17,16 +26,16 @@
     gains: document.getElementById("gains-value"),
     lastRate: document.getElementById("last-rate-value"),
     dividends: document.getElementById("dividends-value"),
-    source: document.getElementById("source-value"),
+    advanceTaxBase: document.getElementById("advance-tax-base-value"),
+    taxes: document.getElementById("taxes-value"),
+    afterTax: document.getElementById("after-tax-value"),
     benchmarkName: document.getElementById("benchmark-name"),
     copy: document.getElementById("result-copy"),
     netRate: document.getElementById("net-rate-pill"),
     range: document.getElementById("range"),
     rangeOutput: document.getElementById("range-output"),
     table: document.getElementById("year-table"),
-    tooltip: document.getElementById("chart-tooltip"),
-    status: document.getElementById("data-status"),
-    fetchLive: document.getElementById("fetch-live")
+    tooltip: document.getElementById("chart-tooltip")
   };
 
   var canvas = document.getElementById("growth-chart");
@@ -34,25 +43,48 @@
   var simulation = [];
   var visibleData = [];
   var hoverIndex = null;
-  var sourceLabel = "Standard";
   var activeSeries = {
     portfolio: true,
     deposits: true,
     gains: true,
-    dividends: true
+    dividends: true,
+    afterTax: false
   };
 
   var presets = {
     conservative: { returnRate: 5.0, ter: 0.2, dynamicRate: 0, label: "Konservativ" },
-    balanced: { returnRate: 7.5, ter: 0.2, dynamicRate: 0, label: "MSCI World Basis" },
+    balanced: { returnRate: 7.5, ter: 0.2, dynamicRate: 0, label: "Ausgewogen" },
     growth: { returnRate: 9.0, ter: 0.2, dynamicRate: 2, label: "Optimistisch" }
+  };
+
+  var etfPresets = {
+    manual: { label: "Manuelle Annahme", returnRate: null, fundType: null },
+    ftseAllWorldAcc: { label: "Vanguard FTSE All-World UCITS ETF USD Accumulating", returnRate: 7.0, fundType: "accumulating" },
+    ftseAllWorldDist: { label: "Vanguard FTSE All-World UCITS ETF USD Distributing", returnRate: 7.0, fundType: "distributing" },
+    msciWorldAcc: { label: "iShares Core MSCI World UCITS ETF USD (Acc)", returnRate: 7.5, fundType: "accumulating" },
+    msciWorldDist: { label: "iShares Core MSCI World UCITS ETF USD (Dist)", returnRate: 7.5, fundType: "distributing" },
+    sp500Acc: { label: "iShares Core S&P 500 UCITS ETF USD (Acc)", returnRate: 10.0, fundType: "accumulating" },
+    sp500Dist: { label: "iShares Core S&P 500 UCITS ETF USD (Dist)", returnRate: 10.0, fundType: "distributing" },
+    nasdaq100Acc: { label: "iShares NASDAQ 100 UCITS ETF USD (Acc)", returnRate: 12.0, fundType: "accumulating" },
+    nasdaq100Dist: { label: "Invesco EQQQ NASDAQ-100 UCITS ETF Dist", returnRate: 12.0, fundType: "distributing" },
+    msciAcwiAcc: { label: "iShares MSCI ACWI UCITS ETF USD (Acc)", returnRate: 7.2, fundType: "accumulating" },
+    msciAcwiDist: { label: "SPDR MSCI ACWI UCITS ETF USD Distributing", returnRate: 7.2, fundType: "distributing" },
+    emergingMarketsAcc: { label: "iShares Core MSCI EM IMI UCITS ETF USD (Acc)", returnRate: 6.5, fundType: "accumulating" },
+    emergingMarketsDist: { label: "iShares MSCI EM UCITS ETF USD (Dist)", returnRate: 6.5, fundType: "distributing" },
+    euroStoxx50Acc: { label: "iShares Core EURO STOXX 50 UCITS ETF EUR (Acc)", returnRate: 7.0, fundType: "accumulating" },
+    euroStoxx50Dist: { label: "iShares Core EURO STOXX 50 UCITS ETF EUR (Dist)", returnRate: 7.0, fundType: "distributing" },
+    worldSmallCapAcc: { label: "SPDR MSCI World Small Cap UCITS ETF Acc", returnRate: 8.0, fundType: "accumulating" },
+    semiconductorsAcc: { label: "VanEck Semiconductor UCITS ETF", returnRate: 11.0, fundType: "accumulating" },
+    aiBigDataAcc: { label: "Xtrackers Artificial Intelligence & Big Data UCITS ETF 1C", returnRate: 10.0, fundType: "accumulating" },
+    cleanEnergyAcc: { label: "iShares Global Clean Energy UCITS ETF USD (Acc)", returnRate: 5.0, fundType: "accumulating" }
   };
 
   var seriesMeta = {
     portfolio: { label: "Depot", color: "#58a6ff", key: "portfolio" },
     deposits: { label: "Einzahlungen", color: "#45d6c5", key: "deposits" },
-    gains: { label: "Ertraege", color: "#f7c873", key: "gains" },
-    dividends: { label: "Ausschuettungen", color: "#ff7782", key: "dividends" }
+    gains: { label: "Erträge", color: "#f7c873", key: "gains" },
+    dividends: { label: "Ausschüttungen", color: "#ff7782", key: "dividends" },
+    afterTax: { label: "Nach Steuern", color: "#9bdb7a", key: "afterTaxWealth" }
   };
 
   var currency = new Intl.NumberFormat("de-DE", {
@@ -66,11 +98,6 @@
     minimumFractionDigits: 2
   });
 
-  function setStatus(message, type) {
-    output.status.className = "data-status" + (type ? " " + type : "");
-    output.status.textContent = message;
-  }
-
   function numberValue(input, fallback) {
     var value = Number(String(input.value).replace(",", "."));
     return Number.isFinite(value) ? value : (fallback || 0);
@@ -78,6 +105,7 @@
 
   function readState() {
     return {
+      etfPreset: inputs.etfPreset.value,
       initial: Math.max(0, numberValue(inputs.initial, 0)),
       monthly: Math.max(0, numberValue(inputs.monthly, 0)),
       years: Math.min(60, Math.max(1, Math.round(numberValue(inputs.years, 1)))),
@@ -85,8 +113,66 @@
       ter: Math.max(0, numberValue(inputs.ter, 0.2)),
       dynamicRate: Math.max(0, numberValue(inputs.dynamicRate, 0)),
       dividendYield: Math.max(0, numberValue(inputs.dividendYield, 1.56)),
-      fundType: inputs.fundType.value
+      fundType: inputs.fundType.value,
+      taxEnabled: inputs.taxMode.value === "on",
+      taxBasisRate: Math.max(0, numberValue(inputs.taxBasisRate, 3.2)),
+      partialExemption: Math.min(100, Math.max(0, numberValue(inputs.partialExemption, 30))),
+      taxAllowance: Math.max(0, numberValue(inputs.taxAllowance, 1000)),
+      capitalGainsTax: Math.max(0, numberValue(inputs.capitalGainsTax, 25)),
+      solidarityTax: Math.max(0, numberValue(inputs.solidarityTax, 5.5)),
+      churchTax: Math.max(0, numberValue(inputs.churchTax, 0)),
+      taxFinalSale: inputs.taxFinalSale.value === "yes"
     };
+  }
+
+  function selectedEtfPreset() {
+    return etfPresets[inputs.etfPreset.value] || etfPresets.manual;
+  }
+
+  function applyEtfPreset() {
+    var preset = selectedEtfPreset();
+
+    if (preset.returnRate !== null) {
+      inputs.returnRate.value = preset.returnRate;
+      setActiveChip(null);
+    }
+
+    if (preset.fundType) {
+      inputs.fundType.value = preset.fundType;
+    }
+
+    recalculate();
+  }
+
+  function setActiveChip(name) {
+    var chips = document.querySelectorAll(".chip");
+    var i;
+
+    for (i = 0; i < chips.length; i += 1) {
+      chips[i].classList.toggle("active", chips[i].getAttribute("data-preset") === name);
+    }
+  }
+
+  function taxRate(state) {
+    if (!state.taxEnabled) return 0;
+    return (state.capitalGainsTax / 100) * (1 + state.solidarityTax / 100 + state.churchTax / 100);
+  }
+
+  function taxablePart(state, grossIncome) {
+    return Math.max(0, grossIncome) * (1 - state.partialExemption / 100);
+  }
+
+  function taxForIncome(state, grossIncome, allowance) {
+    var taxableIncome = Math.max(0, taxablePart(state, grossIncome) - allowance);
+    return taxableIncome * taxRate(state);
+  }
+
+  function finalSaleTax(state, portfolio, deposits, advancePayments) {
+    var grossGain;
+
+    if (!state.taxEnabled || !state.taxFinalSale) return 0;
+    grossGain = Math.max(0, portfolio - deposits - advancePayments);
+    return taxForIncome(state, grossGain, state.taxAllowance);
   }
 
   function simulate(state) {
@@ -101,6 +187,11 @@
     var portfolio = state.initial;
     var deposits = state.initial;
     var dividends = 0;
+    var taxesPaid = 0;
+    var advancePayments = 0;
+    var yearStartPortfolio = portfolio;
+    var annualDividends = 0;
+    var annualDeposits = 0;
     var monthlyRate = state.monthly;
     var rows = [{
       month: 0,
@@ -109,13 +200,25 @@
       deposits: deposits,
       gains: 0,
       dividends: dividends,
+      advancePayment: 0,
+      advancePayments: 0,
+      annualTax: 0,
+      taxesPaid: 0,
+      finalSaleTax: finalSaleTax(state, portfolio, deposits, 0),
+      afterTaxWealth: portfolio + dividends - finalSaleTax(state, portfolio, deposits, 0),
       totalWealth: portfolio + dividends,
       monthlyRate: monthlyRate
     }];
 
     for (var month = 1; month <= months; month += 1) {
+      var monthlyDividend = 0;
+      var annualTax = 0;
+      var advancePayment = 0;
+
       if (state.fundType === "distributing") {
-        dividends += portfolio * dividendMonthly;
+        monthlyDividend = portfolio * dividendMonthly;
+        dividends += monthlyDividend;
+        annualDividends += monthlyDividend;
         portfolio *= 1 + priceMonthly;
       } else {
         portfolio *= 1 + netMonthly;
@@ -123,6 +226,23 @@
 
       portfolio += monthlyRate;
       deposits += monthlyRate;
+      annualDeposits += monthlyRate;
+
+      if (month % 12 === 0) {
+        var annualReturn = Math.max(0, portfolio + annualDividends - yearStartPortfolio - annualDeposits);
+        var baseReturn = yearStartPortfolio * (state.taxBasisRate / 100) * 0.7;
+        advancePayment = state.taxEnabled && state.fundType === "accumulating"
+          ? Math.min(Math.max(0, baseReturn - annualDividends), annualReturn)
+          : 0;
+        annualTax = taxForIncome(state, annualDividends + advancePayment, state.taxAllowance);
+        taxesPaid += annualTax;
+        advancePayments += advancePayment;
+        yearStartPortfolio = portfolio;
+        annualDividends = 0;
+        annualDeposits = 0;
+      }
+
+      var saleTax = finalSaleTax(state, portfolio, deposits, advancePayments);
 
       rows.push({
         month: month,
@@ -131,6 +251,12 @@
         deposits: deposits,
         gains: portfolio + dividends - deposits,
         dividends: dividends,
+        advancePayment: advancePayment,
+        advancePayments: advancePayments,
+        annualTax: annualTax,
+        taxesPaid: taxesPaid,
+        finalSaleTax: saleTax,
+        afterTaxWealth: portfolio + dividends - taxesPaid - saleTax,
         totalWealth: portfolio + dividends,
         monthlyRate: monthlyRate
       });
@@ -322,17 +448,24 @@
     }
 
     hoverIndex = bestIndex;
-    var row = visibleData[hoverIndex];
-    output.tooltip.innerHTML =
-      "<b>Jahr " + (Math.round(row.year * 10) / 10) + "</b>" +
-      "<span class=\"tooltip-line\">Depot <strong>" + currency.format(row.portfolio) + "</strong></span>" +
-      "<span class=\"tooltip-line\">Einzahlungen <strong>" + currency.format(row.deposits) + "</strong></span>" +
-      "<span class=\"tooltip-line\">Ausschuettungen <strong>" + currency.format(row.dividends) + "</strong></span>" +
-      "<span class=\"tooltip-line\">Ertraege <strong>" + currency.format(row.gains) + "</strong></span>";
+    renderTooltipContent(visibleData[hoverIndex]);
     output.tooltip.style.left = Math.min(rect.width - 96, Math.max(96, x)) + "px";
     output.tooltip.style.top = (event.clientY - rect.top) + "px";
     output.tooltip.classList.add("visible");
     drawChart();
+  }
+
+  function renderTooltipContent(row) {
+    var names = activeNames();
+    var html = "<b>Jahr " + (Math.round(row.year * 10) / 10) + "</b>";
+    var i;
+
+    for (i = 0; i < names.length; i += 1) {
+      var meta = seriesMeta[names[i]];
+      html += "<span class=\"tooltip-line\" style=\"color: " + meta.color + "\">" + meta.label + " <strong>" + currency.format(row[meta.key]) + "</strong></span>";
+    }
+
+    output.tooltip.innerHTML = html;
   }
 
   function hideTooltip() {
@@ -358,49 +491,22 @@
         "<td>" + currency.format(row.deposits) + "</td>" +
         "<td>" + currency.format(row.dividends) + "</td>" +
         "<td>" + currency.format(row.gains) + "</td>" +
+        "<td>" + currency.format(row.advancePayment) + "</td>" +
+        "<td>" + currency.format(row.taxesPaid + row.finalSaleTax) + "</td>" +
+        "<td>" + currency.format(row.afterTaxWealth) + "</td>" +
         "</tr>";
     }
 
     output.table.innerHTML = html;
   }
 
-  function updateUrl(state) {
-    var params = new URLSearchParams({
-      start: state.initial,
-      rate: state.monthly,
-      years: state.years,
-      return: state.returnRate,
-      ter: state.ter,
-      dynamic: state.dynamicRate,
-      dividend: state.dividendYield,
-      type: state.fundType
-    });
+  function clearSavedQuery() {
+    if (!location.search) return;
 
     try {
-      history.replaceState(null, "", location.pathname + "?" + params.toString());
+      history.replaceState(null, "", location.pathname);
     } catch (error) {
       return;
-    }
-  }
-
-  function applyParams() {
-    var params = new URLSearchParams(location.search);
-    var map = {
-      start: inputs.initial,
-      rate: inputs.monthly,
-      years: inputs.years,
-      return: inputs.returnRate,
-      ter: inputs.ter,
-      dynamic: inputs.dynamicRate,
-      dividend: inputs.dividendYield,
-      type: inputs.fundType
-    };
-    var key;
-
-    for (key in map) {
-      if (Object.prototype.hasOwnProperty.call(map, key) && params.has(key)) {
-        map[key].value = params.get(key);
-      }
     }
   }
 
@@ -409,6 +515,7 @@
     var rangeYears;
     var finalRow;
     var netRate;
+    var etfPreset = selectedEtfPreset();
 
     inputs.years.value = state.years;
     simulation = simulate(state);
@@ -430,159 +537,41 @@
     output.gains.textContent = currency.format(finalRow.gains);
     output.lastRate.textContent = currency.format(finalRow.monthlyRate);
     output.dividends.textContent = currency.format(finalRow.dividends);
-    output.source.textContent = sourceLabel;
-    output.benchmarkName.textContent = state.fundType === "distributing"
-      ? "iShares MSCI World UCITS ETF (IWRD, ausschuettend)"
-      : "iShares Core MSCI World UCITS ETF (EUNL.DE, thesaurierend)";
-    output.netRate.textContent = "MSCI World " + percent.format(netRate) + "% p.a.";
+    output.advanceTaxBase.textContent = currency.format(finalRow.advancePayments);
+    output.taxes.textContent = currency.format(finalRow.taxesPaid + finalRow.finalSaleTax);
+    output.afterTax.textContent = currency.format(finalRow.afterTaxWealth);
+    output.benchmarkName.textContent = etfPreset.label + " - " + (state.fundType === "distributing" ? "ausschüttend" : "thesaurierend");
+    output.netRate.textContent = "Netto " + percent.format(netRate) + "% p.a.";
     output.rangeOutput.textContent = rangeYears + " " + (rangeYears === 1 ? "Jahr" : "Jahre");
     output.copy.innerHTML =
-      "Auf Basis von <strong>" + (state.fundType === "distributing" ? "MSCI World / IWRD ausschuettend" : "MSCI World / EUNL.DE thesaurierend") + "</strong> ergibt sich bei <strong>" +
+      "Auf Basis von <strong>" + etfPreset.label + " (" + (state.fundType === "distributing" ? "ausschüttend" : "thesaurierend") + ")</strong> ergibt sich bei <strong>" +
       percent.format(netRate) + "% Netto-Rendite p.a.</strong> nach <strong>" +
-      state.years + " Jahren</strong> ein erwartetes Gesamtvermoegen von <strong>" +
+      state.years + " Jahren</strong> ein erwartetes Gesamtvermögen von <strong>" +
       currency.format(finalRow.totalWealth) + "</strong>. Depotwert: <strong>" +
-      currency.format(finalRow.portfolio) + "</strong>, Ausschuettungen: <strong>" +
+      currency.format(finalRow.portfolio) + "</strong>, Ausschüttungen: <strong>" +
       currency.format(finalRow.dividends) + "</strong>, Einzahlungen: <strong>" +
-      currency.format(finalRow.deposits) + "</strong>, Ertraege: <strong>" +
-      currency.format(finalRow.gains) + "</strong>.";
+      currency.format(finalRow.deposits) + "</strong>, Erträge: <strong>" +
+      currency.format(finalRow.gains) + "</strong>. " +
+      (state.taxEnabled
+        ? "Nach pauschaler Steuerrechnung bleiben <strong>" + currency.format(finalRow.afterTaxWealth) + "</strong>."
+        : "Steuern sind in dieser Rechnung ausgeschaltet.");
 
     updateTable(simulation);
-    updateUrl(state);
     resizeCanvas();
     drawChart();
   }
 
   function setPreset(name) {
     var preset = presets[name];
-    var chips = document.querySelectorAll(".chip");
-    var i;
 
     if (!preset) return;
     inputs.returnRate.value = preset.returnRate;
     inputs.ter.value = preset.ter;
     inputs.dynamicRate.value = preset.dynamicRate;
-    sourceLabel = preset.label;
+    inputs.etfPreset.value = "manual";
+    setActiveChip(name);
 
-    for (i = 0; i < chips.length; i += 1) {
-      chips[i].classList.toggle("active", chips[i].getAttribute("data-preset") === name);
-    }
-
-    setStatus("Renditeannahme: " + preset.label + " mit " + percent.format(preset.returnRate) + "% p.a. vor TER.", "");
     recalculate();
-  }
-
-  function parseYahooChart(data) {
-    var result = data && data.chart && data.chart.result && data.chart.result[0];
-    var timestamps = result && result.timestamp;
-    var adj = result && result.indicators && result.indicators.adjclose &&
-      result.indicators.adjclose[0] && result.indicators.adjclose[0].adjclose;
-    var close = result && result.indicators && result.indicators.quote &&
-      result.indicators.quote[0] && result.indicators.quote[0].close;
-    var prices = adj || close || [];
-    var rows = [];
-    var i;
-
-    if (!timestamps || !prices) throw new Error("Keine Yahoo-Kursdaten gefunden.");
-
-    for (i = 0; i < timestamps.length; i += 1) {
-      if (Number.isFinite(prices[i]) && prices[i] > 0) {
-        rows.push({ time: timestamps[i] * 1000, close: prices[i] });
-      }
-    }
-
-    return rows;
-  }
-
-  function parseStooqCsv(text) {
-    var lines = text.trim().split(/\r?\n/);
-    var rows = [];
-    var i;
-
-    for (i = 1; i < lines.length; i += 1) {
-      var parts = lines[i].split(",");
-      var date = parts[0];
-      var close = Number(parts[4]);
-      if (date && Number.isFinite(close) && close > 0) {
-        rows.push({ time: new Date(date + "T00:00:00").getTime(), close: close });
-      }
-    }
-
-    return rows;
-  }
-
-  function applyHistoricalRows(rows, sourceName) {
-    if (!rows || rows.length < 24) throw new Error("Zu wenige historische Daten.");
-
-    var last = rows[rows.length - 1];
-    var targetStart = last.time - (20 * 365.25 * 24 * 60 * 60 * 1000);
-    var first = rows[0];
-    var i;
-
-    for (i = 0; i < rows.length; i += 1) {
-      if (rows[i].time >= targetStart) {
-        first = rows[i];
-        break;
-      }
-    }
-
-    var years = (last.time - first.time) / (365.25 * 24 * 60 * 60 * 1000);
-    var cagr = (Math.pow(last.close / first.close, 1 / years) - 1) * 100;
-    var yearsRounded = Math.round(years * 10) / 10;
-
-    inputs.returnRate.value = Math.round(cagr * 100) / 100;
-    sourceLabel = sourceName + " " + yearsRounded + "J";
-    setStatus(
-      "Live berechnet: " + percent.format(cagr) + "% p.a. aus " + yearsRounded +
-      " Jahren Kursdaten. Hinweis: EUNL.DE hat je nach Quelle eventuell keine vollen 20 Jahre Historie.",
-      "success"
-    );
-    output.fetchLive.disabled = false;
-    recalculate();
-  }
-
-  function fetchLiveReturn() {
-    if (!window.fetch) {
-      setStatus("Dieser Browser unterstuetzt keinen Live-Abruf. Bitte Rendite manuell eintragen.", "error");
-      return;
-    }
-
-    var now = Math.floor(Date.now() / 1000);
-    var start = now - Math.floor(20 * 365.25 * 24 * 60 * 60);
-    var state = readState();
-    var yahooSymbol = state.fundType === "distributing" ? "IWRD.L" : "EUNL.DE";
-    var stooqSymbol = state.fundType === "distributing" ? "iwrd.uk" : "eunl.de";
-    var yahooUrl = "https://query1.finance.yahoo.com/v8/finance/chart/" + yahooSymbol + "?period1=" +
-      start + "&period2=" + now + "&interval=1mo&events=history&includeAdjustedClose=true";
-    var stooqUrl = "https://stooq.com/q/d/l/?s=" + stooqSymbol + "&i=m";
-
-    output.fetchLive.disabled = true;
-    setStatus("Live-Daten werden abgerufen ...", "");
-
-    fetch(yahooUrl)
-      .then(function (response) {
-        if (!response.ok) throw new Error("Yahoo nicht erreichbar.");
-        return response.json();
-      })
-      .then(function (data) {
-        applyHistoricalRows(parseYahooChart(data), "Live " + yahooSymbol);
-      })
-      .catch(function () {
-        return fetch(stooqUrl)
-          .then(function (response) {
-            if (!response.ok) throw new Error("Stooq nicht erreichbar.");
-            return response.text();
-          })
-          .then(function (text) {
-            applyHistoricalRows(parseStooqCsv(text), "Live " + stooqSymbol.toUpperCase());
-          });
-      })
-      .catch(function () {
-        setStatus(
-          "Live-Abruf blockiert oder nicht erreichbar. Das ist bei lokalen HTML-Dateien normal, weil viele Finanzseiten CORS/API-Zugriffe begrenzen. Du kannst die MSCI-World-Rendite oben manuell eintragen.",
-          "error"
-        );
-        output.fetchLive.disabled = false;
-      });
   }
 
   function setupEvents() {
@@ -590,8 +579,20 @@
     var toggles = document.querySelectorAll(".toggle");
     var i;
 
+    inputs.etfPreset.addEventListener("change", applyEtfPreset);
+
+    inputs.returnRate.addEventListener("input", function () {
+      inputs.etfPreset.value = "manual";
+      setActiveChip(null);
+    });
+
+    inputs.fundType.addEventListener("change", function () {
+      if (inputs.etfPreset.value !== "manual") {
+        inputs.etfPreset.value = "manual";
+      }
+    });
+
     form.addEventListener("input", function () {
-      sourceLabel = "Manuell";
       recalculate();
     });
     form.addEventListener("change", recalculate);
@@ -613,6 +614,7 @@
         if (activeSeries[name] && names.length > 1) activeSeries[name] = false;
         else activeSeries[name] = true;
         this.classList.toggle("active", activeSeries[name]);
+        if (hoverIndex !== null && visibleData[hoverIndex]) renderTooltipContent(visibleData[hoverIndex]);
         drawChart();
       });
     }
@@ -633,18 +635,10 @@
       drawChart();
     });
 
-    output.fetchLive.addEventListener("click", fetchLiveReturn);
-
-    document.getElementById("copy-link").addEventListener("click", function () {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(location.href);
-      } else {
-        prompt("Permalink kopieren", location.href);
-      }
-    });
   }
 
-  applyParams();
+  form.reset();
+  clearSavedQuery();
   setupEvents();
   recalculate();
 }());
