@@ -80,9 +80,9 @@
   };
 
   var seriesMeta = {
-    portfolio: { label: "Depot", color: "#58a6ff", key: "portfolio" },
-    deposits: { label: "Einzahlungen", color: "#45d6c5", key: "deposits" },
-    gains: { label: "Erträge", color: "#f7c873", key: "gains" },
+    portfolio: { label: "Depot", color: "#f2f4f8", key: "portfolio" },
+    deposits: { label: "Einzahlungen", color: "#58a6ff", key: "deposits" },
+    gains: { label: "Rendite", color: "#f7c873", key: "gains" },
     dividends: { label: "Ausschüttungen", color: "#ff7782", key: "dividends" },
     afterTax: { label: "Nach Steuern", color: "#9bdb7a", key: "afterTaxWealth" }
   };
@@ -550,7 +550,7 @@
       currency.format(finalRow.totalWealth) + "</strong>. Depotwert: <strong>" +
       currency.format(finalRow.portfolio) + "</strong>, Ausschüttungen: <strong>" +
       currency.format(finalRow.dividends) + "</strong>, Einzahlungen: <strong>" +
-      currency.format(finalRow.deposits) + "</strong>, Erträge: <strong>" +
+      currency.format(finalRow.deposits) + "</strong>, Rendite: <strong>" +
       currency.format(finalRow.gains) + "</strong>. " +
       (state.taxEnabled
         ? "Nach pauschaler Steuerrechnung bleiben <strong>" + currency.format(finalRow.afterTaxWealth) + "</strong>."
