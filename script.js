@@ -12,7 +12,6 @@
     fundType: document.getElementById("fundType"),
     taxMode: document.getElementById("taxMode"),
     taxBasisRate: document.getElementById("taxBasisRate"),
-    partialExemption: document.getElementById("partialExemption"),
     taxAllowance: document.getElementById("taxAllowance"),
     capitalGainsTax: document.getElementById("capitalGainsTax"),
     solidarityTax: document.getElementById("solidarityTax"),
@@ -40,15 +39,27 @@
 
   var canvas = document.getElementById("growth-chart");
   var ctx = canvas.getContext("2d");
+  var guide = {
+    open: document.getElementById("guide-open"),
+    modal: document.getElementById("guide-modal"),
+    close: document.getElementById("guide-close"),
+    body: document.getElementById("guide-body"),
+    back: document.getElementById("guide-back"),
+    next: document.getElementById("guide-next"),
+    progressText: document.getElementById("guide-progress-text"),
+    progressBar: document.getElementById("guide-progress-bar")
+  };
   var simulation = [];
   var visibleData = [];
   var hoverIndex = null;
+  var guideStepIndex = 0;
+  var guideAnswers = {};
   var activeSeries = {
     portfolio: true,
     deposits: true,
     gains: true,
     dividends: true,
-    afterTax: false
+    afterTax: true
   };
 
   var presets = {
@@ -116,7 +127,7 @@
       fundType: inputs.fundType.value,
       taxEnabled: inputs.taxMode.value === "on",
       taxBasisRate: Math.max(0, numberValue(inputs.taxBasisRate, 3.2)),
-      partialExemption: Math.min(100, Math.max(0, numberValue(inputs.partialExemption, 30))),
+      partialExemption: 30,
       taxAllowance: Math.max(0, numberValue(inputs.taxAllowance, 1000)),
       capitalGainsTax: Math.max(0, numberValue(inputs.capitalGainsTax, 25)),
       solidarityTax: Math.max(0, numberValue(inputs.solidarityTax, 5.5)),
@@ -151,6 +162,353 @@
     for (i = 0; i < chips.length; i += 1) {
       chips[i].classList.toggle("active", chips[i].getAttribute("data-preset") === name);
     }
+  }
+
+  function guideDefaults() {
+    return {
+      etfPreset: inputs.etfPreset.value,
+      returnRate: inputs.returnRate.value,
+      ter: inputs.ter.value,
+      fundType: inputs.fundType.value,
+      dividendYield: inputs.dividendYield.value,
+      initial: inputs.initial.value,
+      monthly: inputs.monthly.value,
+      years: inputs.years.value,
+      dynamicRate: inputs.dynamicRate.value,
+      taxMode: inputs.taxMode.value,
+      taxAllowance: inputs.taxAllowance.value,
+      churchTax: inputs.churchTax.value,
+      taxFinalSale: inputs.taxFinalSale.value
+    };
+  }
+
+  function guideStepDefinitions() {
+    return [{
+      key: "etfPreset",
+      title: "Welchen ETF möchtest du simulieren?",
+      copy: "Die Auswahl setzt automatisch Renditeannahme und Ertragsverwendung.",
+      type: "select",
+      options: selectOptions(inputs.etfPreset)
+    }, {
+      key: "returnRate",
+      title: "Welche Rendite erwartest du?",
+      copy: "Jährliche Rendite vor ETF-Kosten.",
+      type: "number",
+      unit: "%",
+      min: -25,
+      max: 40,
+      step: 0.1,
+      when: function () { return guideAnswers.etfPreset === "manual"; }
+    }, {
+      key: "fundType",
+      title: "Welche Ertragsverwendung möchtest du?",
+      copy: "Thesaurierend lässt Erträge im ETF, ausschüttend sammelt Ausschüttungen als Cash.",
+      type: "choice",
+      options: [
+        { value: "accumulating", label: "Thesaurierend" },
+        { value: "distributing", label: "Ausschüttend" }
+      ],
+      when: function () { return guideAnswers.etfPreset === "manual"; }
+    }, {
+      key: "ter",
+      title: "Welche ETF-Kosten möchtest du ansetzen?",
+      copy: "Die TER wird von der erwarteten Rendite abgezogen.",
+      type: "number",
+      unit: "%",
+      min: 0,
+      max: 3,
+      step: 0.01
+    }, {
+      key: "dividendYield",
+      title: "Welche Ausschüttungsrendite erwartest du?",
+      copy: "Dieser Wert wird nur bei ausschüttenden ETFs genutzt.",
+      type: "number",
+      unit: "%",
+      min: 0,
+      max: 10,
+      step: 0.05,
+      when: function () { return guideAnswerFundType() === "distributing"; }
+    }, {
+      key: "initial",
+      title: "Wie viel Startkapital hast du?",
+      copy: "Betrag, der direkt zu Beginn investiert wird.",
+      type: "number",
+      unit: "EUR",
+      min: 0,
+      step: 100
+    }, {
+      key: "monthly",
+      title: "Wie viel möchtest du monatlich investieren?",
+      copy: "Regelmäßige Sparrate am Monatsende.",
+      type: "number",
+      unit: "EUR",
+      min: 0,
+      step: 25
+    }, {
+      key: "years",
+      title: "Wie lange möchtest du investieren?",
+      copy: "Anlagezeitraum in Jahren.",
+      type: "number",
+      unit: "Jahre",
+      min: 1,
+      max: 60,
+      step: 1
+    }, {
+      key: "dynamicRate",
+      title: "Soll die Sparrate jährlich steigen?",
+      copy: "0 bedeutet: Die monatliche Sparrate bleibt gleich.",
+      type: "number",
+      unit: "%",
+      min: 0,
+      max: 20,
+      step: 0.25
+    }, {
+      key: "taxMode",
+      title: "Sollen Steuern einberechnet werden?",
+      copy: "Der Rechner nutzt dabei eine vereinfachte Steuerrechnung.",
+      type: "choice",
+      options: [
+        { value: "on", label: "Ja, Steuern einberechnen" },
+        { value: "off", label: "Nein, ohne Steuern rechnen" }
+      ]
+    }, {
+      key: "taxAllowance",
+      title: "Welchen Sparer-Pauschbetrag möchtest du nutzen?",
+      copy: "Standard für Einzelpersonen: 1.000 EUR pro Jahr.",
+      type: "number",
+      unit: "EUR",
+      min: 0,
+      step: 50,
+      when: function () { return guideAnswers.taxMode !== "off"; }
+    }, {
+      key: "churchTax",
+      title: "Wie hoch ist deine Kirchensteuer?",
+      copy: "Wenn keine Kirchensteuer anfällt, bleibt der Wert bei 0.",
+      type: "number",
+      unit: "%",
+      min: 0,
+      max: 12,
+      step: 1,
+      when: function () { return guideAnswers.taxMode !== "off"; }
+    }, {
+      key: "taxFinalSale",
+      title: "Soll ein Verkauf am Ende besteuert werden?",
+      copy: "Dann zeigt Nach Steuern den geschätzten Betrag nach finalem Verkauf.",
+      type: "choice",
+      options: [
+        { value: "yes", label: "Ja, Endverkauf besteuern" },
+        { value: "no", label: "Nein, Depot bleibt investiert" }
+      ],
+      when: function () { return guideAnswers.taxMode !== "off"; }
+    }, {
+      key: "summary",
+      title: "Angaben übernehmen?",
+      copy: "Die Werte werden in den Rechner eingesetzt.",
+      type: "summary"
+    }].filter(function (step) {
+      return !step.when || step.when();
+    });
+  }
+
+  function selectOptions(select) {
+    var options = [];
+    var i;
+
+    for (i = 0; i < select.options.length; i += 1) {
+      options.push({ value: select.options[i].value, label: select.options[i].textContent });
+    }
+
+    return options;
+  }
+
+  function optionLabel(options, value) {
+    var i;
+
+    for (i = 0; i < options.length; i += 1) {
+      if (options[i].value === value) return options[i].label;
+    }
+
+    return value;
+  }
+
+  function guideAnswerFundType() {
+    var preset = etfPresets[guideAnswers.etfPreset] || etfPresets.manual;
+    return preset.fundType || guideAnswers.fundType || "accumulating";
+  }
+
+  function openGuide() {
+    guideAnswers = guideDefaults();
+    guideStepIndex = 0;
+    guide.modal.classList.add("open");
+    guide.modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("guide-open");
+    renderGuideStep();
+  }
+
+  function closeGuide() {
+    guide.modal.classList.remove("open");
+    guide.modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("guide-open");
+    guide.open.focus();
+  }
+
+  function renderGuideStep() {
+    var steps = guideStepDefinitions();
+    var step = steps[guideStepIndex];
+    var progress = ((guideStepIndex + 1) / steps.length) * 100;
+
+    guide.progressText.textContent = "Schritt " + (guideStepIndex + 1) + " von " + steps.length;
+    guide.progressBar.style.width = progress + "%";
+    guide.back.disabled = guideStepIndex === 0;
+    guide.next.textContent = step.type === "summary" ? "Übernehmen" : "Weiter";
+    guide.body.innerHTML = "<div class=\"guide-question\"><h3>" + step.title + "</h3><p>" + step.copy + "</p>" + guideControl(step) + "</div>";
+
+    var control = document.getElementById("guide-input");
+    if (control) control.focus();
+  }
+
+  function guideControl(step) {
+    if (step.type === "select") return guideSelect(step);
+    if (step.type === "number") return guideNumber(step);
+    if (step.type === "choice") return guideChoice(step);
+    return guideSummary();
+  }
+
+  function guideSelect(step) {
+    var html = "<label class=\"guide-field\"><span>Auswahl</span><span class=\"select-shell\"><select id=\"guide-input\">";
+    var i;
+
+    for (i = 0; i < step.options.length; i += 1) {
+      html += "<option value=\"" + step.options[i].value + "\"" + (guideAnswers[step.key] === step.options[i].value ? " selected" : "") + ">" + step.options[i].label + "</option>";
+    }
+
+    return html + "</select></span></label>";
+  }
+
+  function guideNumber(step) {
+    var value = guideAnswers[step.key] || "";
+    var max = typeof step.max === "number" ? " max=\"" + step.max + "\"" : "";
+    return "<label class=\"guide-field\"><span>Wert</span><span class=\"input-shell\"><input id=\"guide-input\" type=\"number\" min=\"" + step.min + "\"" + max + " step=\"" + step.step + "\" value=\"" + value + "\" inputmode=\"decimal\"><span class=\"unit\">" + step.unit + "</span></span></label>";
+  }
+
+  function guideChoice(step) {
+    var html = "<div class=\"guide-options\">";
+    var i;
+
+    for (i = 0; i < step.options.length; i += 1) {
+      html += "<label class=\"guide-option\"><input type=\"radio\" name=\"guide-choice\" value=\"" + step.options[i].value + "\"" + (guideAnswers[step.key] === step.options[i].value ? " checked" : "") + "><span>" + step.options[i].label + "</span></label>";
+    }
+
+    return html + "</div>";
+  }
+
+  function guideSummary() {
+    var etfOptions = selectOptions(inputs.etfPreset);
+    var guidePreset = etfPresets[guideAnswers.etfPreset] || etfPresets.manual;
+    var summaryReturnRate = guidePreset.returnRate !== null ? guidePreset.returnRate : numberFromAnswer("returnRate", 7.5);
+    var summaryFundType = guideAnswerFundType();
+    var rows = [
+      ["ETF", optionLabel(etfOptions, guideAnswers.etfPreset)],
+      ["Erwartete Rendite", percent.format(summaryReturnRate) + "%"],
+      ["ETF-Kosten / TER", percent.format(numberFromAnswer("ter", 0.2)) + "%"],
+      ["Ertragsverwendung", summaryFundType === "distributing" ? "Ausschüttend" : "Thesaurierend"],
+      ["Startkapital", currency.format(numberFromAnswer("initial", 0))],
+      ["Monatliche Sparrate", currency.format(numberFromAnswer("monthly", 0))],
+      ["Anlagezeitraum", numberFromAnswer("years", 1) + " Jahre"],
+      ["Sparraten-Dynamik", percent.format(numberFromAnswer("dynamicRate", 0)) + "%"],
+      ["Steuern", guideAnswers.taxMode === "off" ? "Nicht einberechnen" : "Einberechnen"]
+    ];
+    var html = "<div class=\"guide-summary\">";
+    var i;
+
+    if (guideAnswers.taxMode !== "off") {
+      rows.push(["Sparer-Pauschbetrag", currency.format(numberFromAnswer("taxAllowance", 1000))]);
+      rows.push(["Kirchensteuer", percent.format(numberFromAnswer("churchTax", 0)) + "%"]);
+      rows.push(["Endverkauf", guideAnswers.taxFinalSale === "no" ? "Nicht besteuern" : "Besteuern"]);
+    }
+
+    if (summaryFundType === "distributing") {
+      rows.splice(4, 0, ["Ausschüttungsrendite", percent.format(numberFromAnswer("dividendYield", 1.56)) + "%"]);
+    }
+
+    for (i = 0; i < rows.length; i += 1) {
+      html += "<div class=\"guide-summary-row\"><span>" + rows[i][0] + "</span><strong>" + rows[i][1] + "</strong></div>";
+    }
+
+    return html + "</div>";
+  }
+
+  function numberFromAnswer(key, fallback) {
+    var value = Number(String(guideAnswers[key]).replace(",", "."));
+    return Number.isFinite(value) ? value : fallback;
+  }
+
+  function saveGuideAnswer() {
+    var steps = guideStepDefinitions();
+    var step = steps[guideStepIndex];
+    var control;
+
+    if (step.type === "summary") return;
+
+    if (step.type === "choice") {
+      control = guide.body.querySelector("input[name=\"guide-choice\"]:checked");
+      if (control) guideAnswers[step.key] = control.value;
+      return;
+    }
+
+    control = document.getElementById("guide-input");
+    if (control) guideAnswers[step.key] = control.value;
+  }
+
+  function nextGuideStep() {
+    var steps;
+
+    saveGuideAnswer();
+    steps = guideStepDefinitions();
+
+    if (guideStepIndex >= steps.length - 1) {
+      applyGuideAnswers();
+      closeGuide();
+      document.querySelector(".calculator-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
+    guideStepIndex += 1;
+    renderGuideStep();
+  }
+
+  function previousGuideStep() {
+    saveGuideAnswer();
+    if (guideStepIndex > 0) guideStepIndex -= 1;
+    renderGuideStep();
+  }
+
+  function applyGuideAnswers() {
+    var preset;
+
+    inputs.etfPreset.value = guideAnswers.etfPreset || "manual";
+    preset = selectedEtfPreset();
+    if (preset.returnRate !== null) inputs.returnRate.value = preset.returnRate;
+    else inputs.returnRate.value = numberFromAnswer("returnRate", 7.5);
+    if (preset.fundType) inputs.fundType.value = preset.fundType;
+    else inputs.fundType.value = guideAnswers.fundType || "accumulating";
+    inputs.ter.value = numberFromAnswer("ter", 0.2);
+    inputs.dividendYield.value = numberFromAnswer("dividendYield", 1.56);
+
+    inputs.initial.value = numberFromAnswer("initial", 0);
+    inputs.monthly.value = numberFromAnswer("monthly", 0);
+    inputs.years.value = numberFromAnswer("years", 1);
+    inputs.dynamicRate.value = numberFromAnswer("dynamicRate", 0);
+    inputs.taxMode.value = guideAnswers.taxMode || "on";
+
+    if (inputs.taxMode.value === "on") {
+      inputs.taxAllowance.value = numberFromAnswer("taxAllowance", 1000);
+      inputs.churchTax.value = numberFromAnswer("churchTax", 0);
+      inputs.taxFinalSale.value = guideAnswers.taxFinalSale || "yes";
+    }
+
+    setActiveChip(null);
+    recalculate();
   }
 
   function taxRate(state) {
@@ -449,9 +807,11 @@
 
     hoverIndex = bestIndex;
     renderTooltipContent(visibleData[hoverIndex]);
-    output.tooltip.style.left = Math.min(rect.width - 96, Math.max(96, x)) + "px";
-    output.tooltip.style.top = (event.clientY - rect.top) + "px";
     output.tooltip.classList.add("visible");
+    var tooltipHalfWidth = output.tooltip.offsetWidth / 2;
+    var tooltipHeight = output.tooltip.offsetHeight;
+    output.tooltip.style.left = Math.min(rect.width - tooltipHalfWidth - 12, Math.max(tooltipHalfWidth + 12, x)) + "px";
+    output.tooltip.style.top = Math.max(tooltipHeight + 18, event.clientY - rect.top) + "px";
     drawChart();
   }
 
@@ -540,7 +900,9 @@
     output.advanceTaxBase.textContent = currency.format(finalRow.advancePayments);
     output.taxes.textContent = currency.format(finalRow.taxesPaid + finalRow.finalSaleTax);
     output.afterTax.textContent = currency.format(finalRow.afterTaxWealth);
-    output.benchmarkName.textContent = etfPreset.label + " - " + (state.fundType === "distributing" ? "ausschüttend" : "thesaurierend");
+    if (output.benchmarkName) {
+      output.benchmarkName.textContent = etfPreset.label + " - " + (state.fundType === "distributing" ? "ausschüttend" : "thesaurierend");
+    }
     output.netRate.textContent = "Netto " + percent.format(netRate) + "% p.a.";
     output.rangeOutput.textContent = rangeYears + " " + (rangeYears === 1 ? "Jahr" : "Jahre");
     output.copy.innerHTML =
@@ -577,7 +939,26 @@
   function setupEvents() {
     var chips = document.querySelectorAll(".chip");
     var toggles = document.querySelectorAll(".toggle");
+    var guideClosers = document.querySelectorAll("[data-guide-close]");
     var i;
+
+    guide.open.addEventListener("click", openGuide);
+    guide.close.addEventListener("click", closeGuide);
+    guide.back.addEventListener("click", previousGuideStep);
+    guide.next.addEventListener("click", nextGuideStep);
+    guide.body.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        nextGuideStep();
+      }
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && guide.modal.classList.contains("open")) closeGuide();
+    });
+
+    for (i = 0; i < guideClosers.length; i += 1) {
+      guideClosers[i].addEventListener("click", closeGuide);
+    }
 
     inputs.etfPreset.addEventListener("change", applyEtfPreset);
 
