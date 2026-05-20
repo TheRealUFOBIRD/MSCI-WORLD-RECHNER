@@ -17,11 +17,8 @@
           <div class="status-pill" id="net-rate-pill">Netto 7,30% p.a.</div>
         </div>
 
-        <div class="benchmark-strip">
-          <div>
-            <span>ETF-/Index-Vorlage</span>
-            <strong id="benchmark-name">Manuelle Annahme</strong>
-          </div>
+        <div class="guide-strip">
+          <button type="button" class="guide-button" id="guide-open">Geführter Modus</button>
         </div>
 
         <form id="calculator-form" class="form-grid" autocomplete="off">
@@ -139,14 +136,6 @@
           </label>
 
           <label class="field">
-            <span class="label-row">Teilfreistellung <span class="hint" data-tip="Typisch für Aktienfonds: 30% der Rendite bleiben steuerfrei.">?</span></span>
-            <span class="input-shell">
-              <input id="partialExemption" name="partialExemption" type="number" min="0" max="100" step="1" value="30" inputmode="decimal" autocomplete="off">
-              <span class="unit">%</span>
-            </span>
-          </label>
-
-          <label class="field">
             <span class="label-row">Sparer-Pauschbetrag p.a.</span>
             <span class="input-shell">
               <input id="taxAllowance" name="taxAllowance" type="number" min="0" step="50" value="1000" inputmode="decimal" autocomplete="off">
@@ -247,7 +236,7 @@
             <button type="button" class="toggle active" data-series="deposits">Einzahlungen</button>
             <button type="button" class="toggle active" data-series="gains">Rendite</button>
             <button type="button" class="toggle active" data-series="dividends">Ausschüttungen</button>
-            <button type="button" class="toggle" data-series="afterTax">Nach Steuern</button>
+            <button type="button" class="toggle active" data-series="afterTax">Nach Steuern</button>
           </div>
           <label class="range-control">
             <span>Zeitraum</span>
@@ -280,6 +269,28 @@
         </div>
       </section>
     </main>
+
+    <div class="guide-modal" id="guide-modal" aria-hidden="true">
+      <div class="guide-backdrop" data-guide-close></div>
+      <section class="guide-window" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+        <div class="guide-head">
+          <div>
+            <p class="eyebrow">Geführter Modus</p>
+            <h2 id="guide-title">ETF Angaben</h2>
+          </div>
+          <button type="button" class="guide-close" id="guide-close" aria-label="Schließen">×</button>
+        </div>
+        <div class="guide-progress">
+          <span id="guide-progress-text">Schritt 1 von 1</span>
+          <span class="guide-progress-track"><span id="guide-progress-bar"></span></span>
+        </div>
+        <div class="guide-body" id="guide-body"></div>
+        <div class="guide-actions">
+          <button type="button" class="guide-secondary" id="guide-back">Zurück</button>
+          <button type="button" class="guide-primary" id="guide-next">Weiter</button>
+        </div>
+      </section>
+    </div>
 
     <script src="script.js"></script>
   </body>
